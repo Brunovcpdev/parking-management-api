@@ -147,6 +147,21 @@ namespace Estacionamento.Tests
             _precoRepositoryMock
                 .Verify(r => r.AtualizarAsync(It.IsAny<TabelaPreco>()), Times.Never);
         }
+        [Fact]
+        public async Task Remover_IdInexistente_LancaTabelaPrecoNaoEncontradaException()
+        {
+            //Arrange
+            _precoRepositoryMock
+                .Setup(r => r.ObterPorIdAsync(99))
+                .ReturnsAsync((TabelaPreco?)null);
+
+            //Act + Assert
+            await Assert.ThrowsAsync<TabelaPrecoNaoEncontradaException>(() => _service.RemoverAsync(99));
+
+            //Verify
+            _precoRepositoryMock
+                .Verify(r => r.RemoverAsync(It.IsAny<TabelaPreco>()), Times.Never);
+        }
     }
 
 }
