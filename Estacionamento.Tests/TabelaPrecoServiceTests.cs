@@ -162,6 +162,47 @@ namespace Estacionamento.Tests
             _precoRepositoryMock
                 .Verify(r => r.RemoverAsync(It.IsAny<TabelaPreco>()), Times.Never);
         }
+        [Fact]
+        public async Task Remover_ComTicketsAtivos_LancaTabelaPrecoEmUsoException()
+        {
+            //Arrange
+            var tabela = new TabelaPreco(TipoVeiculo.Carro, 10, 15, 5m, 30m);
+
+            _precoRepositoryMock
+                .Setup(r => r.ObterPorIdAsync(1))
+                .ReturnsAsync(tabela);
+            _ticketRepositoryMock
+                .Setup(r => r.ExisteTicketAtivoParaTipoVeiculoAsync(TipoVeiculo.Carro))
+                .ReturnsAsync(true);
+
+            //Act + Assert
+            await Assert.ThrowsAsync<TabelaPrecoEmUsoException>(() => _service.RemoverAsync(1));
+
+            //Verify
+            _precoRepositoryMock
+                .Verify(r => r.RemoverAsync(It.IsAny<TabelaPreco>()), Times.Never);
+        }
+        [Fact]
+        public async Task Remover_SemTicketsAtivos_RemoveATabela()
+        {
+            //Arrange
+            var tabela = new TabelaPreco(TipoVeiculo.Carro, 10, 15, 5m, 30m);
+
+            _precoRepositoryMock
+                .Setup(r => r.ObterPorIdAsync(1))
+                .ReturnsAsync(tabela);
+            _ticketRepositoryMock
+                .Setup(r => r.ExisteTicketAtivoParaTipoVeiculoAsync(TipoVeiculo.Carro))
+                .ReturnsAsync(false);
+
+            //Act
+            await _service.RemoverAsync(1);
+
+            //Verify
+            _precoRepositoryMock
+                .Verify(r => r.RemoverAsync(tabela), Times.Once);
+        }
+
     }
 
 }
