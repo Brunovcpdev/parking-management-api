@@ -28,6 +28,7 @@ builder.Services.AddScoped<ISaidaService, SaidaService>();
 builder.Services.AddScoped<IVagaConsultaService, VagaConsultaService>();
 builder.Services.AddScoped<IUsuarioRepository, UsuarioRepository>();
 builder.Services.AddScoped<IAutenticacaoService, AutenticacaoService>();
+builder.Services.AddScoped<ITabelaPrecoService, TabelaPrecoService>();//quando alguém pedir a interface, entregue uma instância desta classe, criada uma vez por requisição
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
