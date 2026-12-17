@@ -31,5 +31,23 @@ namespace Estacionamento.Api.Controllers
                 return NotFound(new { mensagem = ex.Message });
             }
         }
+
+        [HttpPost]
+        public async Task<IActionResult> Criar([FromBody] CriarTabelaPrecoRequest request)
+        {
+            try
+            {
+                var response = await _tabelaPrecoService.CriarAsync(request);
+                return CreatedAtAction(nameof(ObterPorId), new {id = response.TabelaId}, response);
+            }
+            catch(TabelaPrecoJaExisteException ex)
+            {
+                return Conflict(new { mensagem = ex.Message });
+            }
+            catch(ArgumentException ex)
+            {
+                return BadRequest(new { mensagem = ex.Message });
+            }
+        }
     } 
 }
