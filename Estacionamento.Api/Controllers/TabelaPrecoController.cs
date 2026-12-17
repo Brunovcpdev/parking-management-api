@@ -49,5 +49,12 @@ namespace Estacionamento.Api.Controllers
                 return BadRequest(new { mensagem = ex.Message });
             }
         }
+
+        [HttpGet]
+        public async Task<IActionResult> Listar()
+        {
+            var response = await _tabelaPrecoService.ListarAsync();
+            return Ok(response);
+        }
     } 
 }
