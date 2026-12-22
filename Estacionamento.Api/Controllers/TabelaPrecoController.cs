@@ -56,5 +56,39 @@ namespace Estacionamento.Api.Controllers
             var response = await _tabelaPrecoService.ListarAsync();
             return Ok(response);
         }
+        [HttpPut("{id:int}")]
+        public async Task<IActionResult> Atualizar (int id, [FromBody] AtualizarTabelaPrecoRequest request)
+        {
+            try
+            {
+                var response = await _tabelaPrecoService.AtualizarAsync(id, request);
+                return Ok(response);
+            }
+            catch(TabelaPrecoNaoEncontradaException ex) 
+            {
+                return NotFound(new { mensagem = ex.Message });
+            }
+            catch(ArgumentException ex)
+            {
+                return BadRequest(new { mensagem = ex.Message });
+            }
+        }
+        [HttpDelete("{id:int}")]
+        public async Task <IActionResult> Remover (int id)
+        {
+            try
+            {
+                await _tabelaPrecoService.RemoverAsync(id);
+                return NoContent();
+            }
+            catch(TabelaPrecoNaoEncontradaException ex)
+            {
+                return NotFound(new { mensagem = ex.Message });
+            }
+            catch(TabelaPrecoEmUsoException ex)
+            {
+                return Conflict(new { mensagem = ex.Message });
+            }
+        }
     } 
 }
