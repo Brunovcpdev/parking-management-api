@@ -10,7 +10,7 @@ namespace Estacionamento.Domain.Exceptions
         }
 
         public TabelaPrecoNaoEncontradaException(int id) :
-            base($"Tabela de preço para o tipo {id} não encontrada.")
+            base($"Tabela de preço com o id {id} não encontrada.")
         {
         }
     }
