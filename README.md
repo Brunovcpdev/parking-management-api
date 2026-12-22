@@ -31,13 +31,16 @@ O projeto é dividido em camadas, cada uma em seu próprio projeto, seguindo o f
 - Autenticação com JWT e autorização por perfis (`Operador` e `Admin`)
 - Senhas armazenadas como hash BCrypt (nunca em texto puro)
 - Criação automática do primeiro usuário Admin (seed idempotente) a partir de configuração segura
+- CRUD de tabelas de preço via API (somente Admin): criar, listar, consultar, atualizar e remover
+- Remoção de tabela de preço bloqueada enquanto houver tickets ativos para aquele tipo de veículo
 
 ### Ainda não implementado
 
 - Histórico de movimentações por placa/período
-- Cadastro de tabela de preços via API (hoje é feito direto no banco)
+- Cadastro de vagas via API (hoje é feito direto no banco)
 - Troca de senha e refresh token
 - Logging estruturado
+- Testes de integração dos endpoints (hoje validados manualmente pelo Swagger)
 
 ## Regras de negócio
 
@@ -47,6 +50,8 @@ O projeto é dividido em camadas, cada uma em seu próprio projeto, seguindo o f
   2. Após a tolerância, cobra-se por fração de tempo configurável (ex: a cada 15 minutos), sempre arredondando frações parciais para cima.
   3. Existe um valor de diária como teto máximo — se o cálculo por fração ultrapassar a diária, cobra-se a diária.
 - **Saída de veículo**: só ocorre se existir um ticket ativo para o Id informado; ao finalizar, a vaga volta a ficar livre.
+- **Tabela de preço**: existe no máximo uma tabela por tipo de veículo; o valor da diária não pode ser menor que o valor de uma fração; e uma tabela não pode ser removida enquanto houver tickets ativos para o tipo de veículo.
+- **Preço aplicado**: o valor é calculado com a tabela vigente **no momento da saída**. Se o preço for alterado com um veículo estacionado, a cobrança usa o valor novo.
 
 ## Endpoints
 
@@ -116,6 +121,66 @@ Retorna o resumo de ocupação das vagas.
   "vagasOcupadas": 0
 }
 ```
+### Tabelas de preço (somente Admin)
+
+Todos os endpoints abaixo exigem token de **Admin**: `401` sem token e `403` para Operador. `tipoVeiculo` segue o enum: `1 = Carro`, `2 = Moto`, `3 = Caminhonete`.
+
+#### `POST /api/TabelaPreco`
+
+Cria a tabela de preço de um tipo de veículo (existe uma por tipo).
+
+**Request**
+```json
+{
+  "tipoVeiculo": 2,
+  "toleranciaMinutos": 15,
+  "fracaoMinutos": 8,
+  "valorFracao": 5,
+  "valorDiaria": 40
+}
+```
+
+**Response — 201 Created**, com o cabeçalho `Location` apontando para `GET /api/TabelaPreco/{id}`
+```json
+{
+  "tabelaId": 2,
+  "tipoVeiculo": 2,
+  "toleranciaMinutos": 15,
+  "fracaoMinutos": 8,
+  "valorFracao": 5,
+  "valorDiaria": 40
+}
+```
+
+**Possíveis erros**: `409 Conflict` (já existe tabela para o tipo), `400 Bad Request` (tipo de veículo inválido, fração menor ou igual a zero, valores negativos, ou diária menor que o valor de uma fração).
+
+#### `GET /api/TabelaPreco`
+
+Lista todas as tabelas, ordenadas por tipo de veículo. **200 OK**, com uma lista de objetos no mesmo formato da resposta do `POST`.
+
+#### `GET /api/TabelaPreco/{id}`
+
+Consulta uma tabela. **200 OK** com o objeto, ou `404 Not Found` se o Id não existir.
+
+#### `PUT /api/TabelaPreco/{id}`
+
+Atualiza tolerância, fração e valores. O tipo de veículo **não muda** (para isso, remova e crie outra).
+
+**Request**
+```json
+{
+  "toleranciaMinutos": 20,
+  "fracaoMinutos": 10,
+  "valorFracao": 6,
+  "valorDiaria": 45
+}
+```
+
+**Response — 200 OK** com a tabela atualizada. **Possíveis erros**: `404 Not Found` (Id inexistente), `400 Bad Request` (dados inválidos; nada é alterado).
+
+#### `DELETE /api/TabelaPreco/{id}`
+
+Remove a tabela. **204 No Content**, sem corpo. **Possíveis erros**: `404 Not Found` (Id inexistente), `409 Conflict` (existem tickets ativos para o tipo de veículo da tabela).
 
 ## Autenticação e autorização
 
@@ -126,6 +191,7 @@ A API usa **JWT Bearer**. Todos os endpoints, exceto o login, exigem um token v�
 | `POST /api/Autenticacao/login` | ✅ | ✅ | ✅ |
 | `POST /api/Autenticacao/registrar` | 401 | 403 | ✅ |
 | `POST /api/Entrada`, `POST /api/Saida`, `GET /api/Vaga` | 401 | ✅ | ✅ |
+| `/api/TabelaPreco` (todos os métodos) | 401 | 403 | ✅ |
 
 Só um Admin pode criar novos usuários; não existe cadastro público.
 
@@ -181,7 +247,7 @@ Só um Admin pode criar novos usuários; não existe cadastro público.
 
 ## Testes
 
-O projeto conta com 19 testes unitários (xUnit + Moq) cobrindo as regras de negócio e a autenticação:
+O projeto conta com 27 testes unitários (xUnit + Moq) cobrindo as regras de negócio, a autenticação e o CRUD de tabelas de preço:
 
 - **RN01** — bloqueio de entrada duplicada para a mesma placa (`EntradaServiceTests`)
 - **RN02** — cálculo de valor: dentro da tolerância, por fração (com `[Theory]`/`[InlineData]` cobrindo múltiplos cenários) e com teto de diária (`CalculadoraPrecoServiceTests`)
@@ -193,6 +259,13 @@ O projeto conta com 19 testes unitários (xUnit + Moq) cobrindo as regras de neg
   - login inexistente e senha errada lançam a mesma `CredenciaisInvalidasException`
   - login válido devolve um token JWT com `Issuer`, `Audience` e perfil corretos
   - o login é normalizado (espaços e maiúsculas) antes da consulta
+  - **Tabela de preço** (`TabelaPrecoServiceTests`, 8 testes):
+  - criação salva todos os campos corretamente (valores distintos em cada campo, para detectar troca entre eles)
+  - criação para um tipo de veículo que já tem tabela lança `TabelaPrecoJaExisteException` e não salva nada
+  - consulta, atualização e remoção de Id inexistente lançam `TabelaPrecoNaoEncontradaException`
+  - atualização altera os valores e persiste
+  - remoção com tickets ativos lança `TabelaPrecoEmUsoException` e não remove
+  - remoção sem tickets ativos remove a tabela
 
 Para rodar os testes:
 
@@ -263,7 +336,7 @@ dotnet run --project Estacionamento.Api
 
 O Swagger estará disponível em `https://localhost:{porta}/swagger`.
 
-> **Nota 1**: para testar o fluxo de saída, é necessário cadastrar ao menos uma linha na tabela `TabelasPreco` diretamente no banco, já que o cadastro via API ainda não foi implementado. Sem ela, `POST /api/Saida` retorna `404`.
+> **Nota 1**: para testar o fluxo de entrada e saída, é necessário ter ao menos uma vaga cadastrada (tabela `Vagas`, inserida direto no banco, pois o cadastro de vagas via API ainda não existe) e uma tabela de preço para o tipo do veículo, criada via `POST /api/TabelaPreco` (Admin). Sem vaga, `POST /api/Entrada` retorna `409`; sem tabela de preço, `POST /api/Saida` retorna `404`.
 >
 > **Nota 2**: para testar pelo Swagger, faça login com o Admin do seed e use o botão **Authorize**.
 
