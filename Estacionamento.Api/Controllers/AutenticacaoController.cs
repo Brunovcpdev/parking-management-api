@@ -1,10 +1,8 @@
 ﻿
-using Azure.Core;
 using Estacionamento.Application.DTOs.Requests;
 using Estacionamento.Application.Interfaces;
 using Estacionamento.Domain.Exceptions;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Identity.Client;
 using Microsoft.AspNetCore.Authorization;
 
 namespace Estacionamento.Api.Controllers
