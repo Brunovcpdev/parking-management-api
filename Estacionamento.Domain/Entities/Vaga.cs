@@ -40,7 +40,7 @@ namespace Estacionamento.Domain.Entities
 
         public void Bloquear()
         {
-            Status = StatusVaga.Ocupada;
+            Status = StatusVaga.Bloqueada;
         }
     }
 }
